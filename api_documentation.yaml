@@ -1,0 +1,317 @@
+openapi: 3.0.0
+info:
+  title: Video Analysis and Report Generator API
+  description: |
+    This API provides functionality to analyze video files using Google Gemini 1.5 Pro 
+    and generate comprehensive DOCX reports with scene-by-scene breakdowns.
+    
+    The API automates the process of:
+    - Detecting scenes in video files
+    - Analyzing video content using AI
+    - Generating structured reports in DOCX format
+  version: 1.0.0
+  contact:
+    name: Video Analysis API Support
+    email: support@videoanalysis.com
+  license:
+    name: MIT
+    url: https://opensource.org/licenses/MIT
+
+servers:
+  - url: http://localhost:8000
+    description: Development server
+  - url: https://api.videoanalysis.com
+    description: Production server
+
+paths:
+  /analyze-video:
+    post:
+      summary: Analyze a video file and generate a report
+      description: |
+        Upload a video file for analysis. The API will:
+        1. Detect scenes in the video
+        2. Analyze content using Google Gemini AI
+        3. Generate a comprehensive DOCX report
+      operationId: analyzeVideo
+      tags:
+        - Video Analysis
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                video_file:
+                  type: string
+                  format: binary
+                  description: The video file to analyze (MP4, AVI, MOV, etc.)
+                analysis_options:
+                  type: object
+                  properties:
+                    scene_threshold:
+                      type: number
+                      default: 27
+                      description: Threshold for scene detection (0-100)
+                    include_transcript:
+                      type: boolean
+                      default: true
+                      description: Whether to include spoken transcript in the report
+                    include_visuals:
+                      type: boolean
+                      default: true
+                      description: Whether to include visual descriptions in the report
+              required:
+                - video_file
+      responses:
+        '200':
+          description: Video analysis completed successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    example: true
+                  report_url:
+                    type: string
+                    format: uri
+                    description: URL to download the generated DOCX report
+                    example: "https://api.videoanalysis.com/reports/video_analysis_20241201_143022.docx"
+                  analysis_summary:
+                    $ref: '#/components/schemas/AnalysisSummary'
+                  processing_time:
+                    type: number
+                    description: Time taken to process the video in seconds
+                    example: 45.2
+        '400':
+          description: Bad request - invalid video file or parameters
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Unauthorized - invalid API key
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '413':
+          description: Payload too large - video file exceeds size limit
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /scenes/detect:
+    post:
+      summary: Detect scenes in a video file
+      description: |
+        Analyze a video file to detect scene breaks and transitions.
+        Returns timestamps for each detected scene.
+      operationId: detectScenes
+      tags:
+        - Scene Detection
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                video_file:
+                  type: string
+                  format: binary
+                  description: The video file to analyze
+                threshold:
+                  type: number
+                  default: 27
+                  minimum: 0
+                  maximum: 100
+                  description: Sensitivity threshold for scene detection
+              required:
+                - video_file
+      responses:
+        '200':
+          description: Scene detection completed successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    example: true
+                  scenes:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Scene'
+                  total_scenes:
+                    type: integer
+                    description: Total number of scenes detected
+                    example: 15
+        '400':
+          description: Bad request - invalid video file
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /reports/{report_id}:
+    get:
+      summary: Download a generated report
+      description: Download a previously generated DOCX report by its ID
+      operationId: downloadReport
+      tags:
+        - Reports
+      parameters:
+        - name: report_id
+          in: path
+          required: true
+          schema:
+            type: string
+          description: Unique identifier for the report
+      responses:
+        '200':
+          description: Report file
+          content:
+            application/vnd.openxmlformats-officedocument.wordprocessingml.document:
+              schema:
+                type: string
+                format: binary
+        '404':
+          description: Report not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /health:
+    get:
+      summary: Check API health status
+      description: Verify that the API is running and all services are operational
+      operationId: healthCheck
+      tags:
+        - System
+      responses:
+        '200':
+          description: API is healthy
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: "healthy"
+                  timestamp:
+                    type: string
+                    format: date-time
+                    example: "2024-12-01T14:30:22Z"
+                  services:
+                    type: object
+                    properties:
+                      gemini_api:
+                        type: string
+                        example: "connected"
+                      scene_detection:
+                        type: string
+                        example: "operational"
+                      report_generation:
+                        type: string
+                        example: "operational"
+
+components:
+  schemas:
+    Scene:
+      type: object
+      properties:
+        scene_number:
+          type: integer
+          description: Sequential scene number
+          example: 1
+        start_time:
+          type: string
+          format: time
+          description: Scene start time in HH:MM:SS.mmm format
+          example: "00:00:00.000"
+        end_time:
+          type: string
+          format: time
+          description: Scene end time in HH:MM:SS.mmm format
+          example: "00:00:15.500"
+        duration:
+          type: number
+          description: Scene duration in seconds
+          example: 15.5
+
+    AnalysisSummary:
+      type: object
+      properties:
+        video_title:
+          type: string
+          description: Descriptive title for the video content
+          example: "Product Demo: New Smartphone Features"
+        executive_summary:
+          type: string
+          description: Brief overview of the video's purpose and key points
+          example: "This video demonstrates the key features of our new smartphone model, including camera capabilities, performance improvements, and user interface enhancements."
+        total_scenes:
+          type: integer
+          description: Total number of scenes analyzed
+          example: 12
+        total_duration:
+          type: number
+          description: Total video duration in seconds
+          example: 180.5
+        analysis_confidence:
+          type: number
+          minimum: 0
+          maximum: 1
+          description: Confidence score for the analysis quality
+          example: 0.95
+
+    ErrorResponse:
+      type: object
+      properties:
+        error:
+          type: string
+          description: Error message
+          example: "Invalid video file format"
+        code:
+          type: string
+          description: Error code
+          example: "INVALID_FORMAT"
+        details:
+          type: object
+          description: Additional error details
+          example:
+            supported_formats: ["MP4", "AVI", "MOV"]
+            max_file_size: "100MB"
+
+  securitySchemes:
+    ApiKeyAuth:
+      type: apiKey
+      in: header
+      name: X-API-Key
+      description: API key for authentication
+
+security:
+  - ApiKeyAuth: []
+
+tags:
+  - name: Video Analysis
+    description: Core video analysis functionality
+  - name: Scene Detection
+    description: Scene detection and segmentation
+  - name: Reports
+    description: Report generation and download
+  - name: System
+    description: System health and status endpoints 
